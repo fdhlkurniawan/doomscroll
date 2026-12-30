@@ -5,7 +5,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 use crate::config::AppProfile;
 use crate::error::DoomScrollError;
-use crate::state::{open_or_focus_control_center, AppState, SensorStatus};
+use crate::state::{open_or_focus_control_center, toggle_tracking_and_notify, AppState};
 
 pub const TRAY_ID: &str = "main-tray";
 
@@ -17,9 +17,10 @@ const ID_QUIT: &str = "quit";
 fn build_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, tauri::Error> {
     let snapshot = app.state::<AppState>().snapshot();
     let status_text = format!("Status: {}", snapshot.status.label());
-    let lock_text = match snapshot.status {
-        SensorStatus::Idle => format!("Kunci Sensor ({})", snapshot.hotkey),
-        SensorStatus::Locked => format!("Buka Kunci Sensor ({})", snapshot.hotkey),
+    let lock_text = if snapshot.tracking_enabled {
+        format!("Kunci & Matikan Kamera ({})", snapshot.active_hotkey)
+    } else {
+        format!("Aktifkan Tracking ({})", snapshot.active_hotkey)
     };
 
     let status_item = MenuItem::with_id(app, ID_STATUS, status_text, false, None::<&str>)?;
@@ -81,7 +82,7 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), DoomScrollError> {
 
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .tooltip("DoomScroll (Idle)")
+        .tooltip("DoomScroll (Terkunci)")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| {
@@ -89,12 +90,10 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), DoomScrollError> {
             if id == ID_OPEN_CONTROL_CENTER {
                 open_or_focus_control_center(app);
             } else if id == ID_TOGGLE_LOCK {
-                let snap = app.state::<AppState>().toggle_lock();
-                tracing::info!(status = ?snap.status, "Status sensor diubah dari tray");
-                let _ = app.emit("app-state-changed", &snap);
-                refresh_tray_menu(app);
+                let _ = toggle_tracking_and_notify(app, "tray");
             } else if id == ID_QUIT {
                 tracing::info!("Keluar diminta dari System Tray");
+                app.state::<AppState>().stop_pipeline();
                 app.state::<AppState>().request_exit();
                 app.exit(0);
             } else if let Some(profile) = AppProfile::ALL.into_iter().find(|p| p.id() == id) {

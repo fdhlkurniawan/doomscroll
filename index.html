@@ -11,20 +11,25 @@
     <div class="brand">
       <span class="dot" id="statusDot"></span>
       <div>
-        <h1>DoomScroll <small>Control Center · Fase 1</small></h1>
+        <h1>DoomScroll <small>Control Center · Fase 3 (MVP)</small></h1>
         <p id="statusSubtitle">Menghubungkan ke core Rust...</p>
       </div>
     </div>
     <div class="topbar-actions">
-      <span class="badge" id="statusBadge">Idle</span>
-      <button id="btnToggleLock" class="btn btn-primary">Kunci Sensor</button>
+      <span class="badge" id="statusBadge">Terkunci</span>
+      <button id="btnToggleLock" class="btn btn-primary">Aktifkan Tracking</button>
     </div>
   </header>
 
   <main class="container">
     <section class="card">
-      <h2>Status &amp; Profil Aktif</h2>
+      <h2>Status, Kamera &amp; Profil Aktif</h2>
       <div class="grid-2">
+        <label class="field">
+          <span class="label">Kamera</span>
+          <select id="cameraSelect"></select>
+        </label>
+
         <label class="field">
           <span class="label">Profil Aplikasi</span>
           <select id="profileSelect">
@@ -35,17 +40,22 @@
             <option value="presentation">Presentasi</option>
           </select>
         </label>
-
-        <div class="field toggle-field">
-          <span class="label">Mini HUD Native (Fase 4)</span>
-          <label class="checkbox-row">
-            <input type="checkbox" id="chkHud" />
-            <span>Aktifkan indikator ringkas Win32 saat gestur terpicu</span>
-          </label>
-        </div>
       </div>
 
+      <label class="checkbox-row">
+        <input type="checkbox" id="chkHud" />
+        <span>Aktifkan Mini HUD Native Win32 saat gestur terpicu (Fase 4)</span>
+      </label>
+
       <div class="meta-box">
+        <div class="meta-row">
+          <span class="meta-key">Hotkey Global Aktif</span>
+          <code id="hotkeyLabel">Ctrl+Alt+G</code>
+        </div>
+        <div class="meta-row">
+          <span class="meta-key">Latensi Inferensi (p50)</span>
+          <code id="procMsLabel">—</code>
+        </div>
         <div class="meta-row">
           <span class="meta-key">File Konfigurasi</span>
           <code id="configPath">—</code>
@@ -54,15 +64,11 @@
           <span class="meta-key">Folder Log Harian</span>
           <code id="logDir">—</code>
         </div>
-        <div class="meta-row">
-          <span class="meta-key">Hotkey Global</span>
-          <code id="hotkeyLabel">Ctrl+Alt+G</code>
-        </div>
       </div>
     </section>
 
     <section class="card">
-      <h2>Skema Gestur Aktif (Versi 8)</h2>
+      <h2>Skema Gestur Aktif (Versi 8 — Native Rust)</h2>
       <table class="gesture-table">
         <thead>
           <tr>
@@ -98,7 +104,7 @@
             <td>Geser ulang tangan tanpa loncat</td>
           </tr>
           <tr>
-            <td>🤟 Sign Metal (<code>1,0 s</code>) / <code>Ctrl+Alt+G</code></td>
+            <td>🤟 Sign Metal (<code>1,0 s</code>)</td>
             <td><code>[1, 0, 0, 1]</code> + Jempol</td>
             <td><em>Lock / Unlock</em> sensor</td>
           </tr>
@@ -108,7 +114,7 @@
 
     <section class="card notice">
       <strong>Mode Hemat RAM (On-Demand WebView2):</strong>
-      Saat jendela ini ditutup (<code>X</code>), proses <strong>WebView2 langsung dihancurkan</strong> sehingga RAM kembali turun, sementara <strong>DoomScroll</strong> tetap hidup di <em>System Tray</em>. Klik ikon tray atau tekan <code>Ctrl+Alt+G</code> kapan saja.
+      Saat jendela ini ditutup (<code>X</code>), proses <strong>WebView2 langsung dihancurkan</strong> sehingga RAM kembali turun, sementara <strong>DoomScroll</strong> tetap hidup di <em>System Tray</em>. Saat terkunci, kamera mati dan sesi ONNX dilepas otomatis.
     </section>
   </main>
 

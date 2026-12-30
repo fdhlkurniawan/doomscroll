@@ -76,6 +76,12 @@ fn discover_camera_formats(index: u32) -> Vec<CameraFormat> {
 }
 
 fn main() {
+    let _ = tracing_subscriber::fmt()
+        .with_writer(std::io::stderr)
+        .with_ansi(false)
+        .with_max_level(tracing::Level::DEBUG)
+        .try_init();
+
     println!("=== DoomScroll Fase 2 Benchmark ===");
     let (ws0, pm0) = query_self_memory_mb();
     println!("RAM awal (sebelum load ONNX): WorkingSet={ws0:.2} MB | Private={pm0:.2} MB");
@@ -190,6 +196,10 @@ fn main() {
             }
             let cam_idx = cams[0].index;
             let all_fmts = discover_camera_formats(cam_idx);
+            println!("Total compatible formats: {}", all_fmts.len());
+            for f in all_fmts.iter().take(20) {
+                println!("  - {}x{}@{} {:?}", f.width(), f.height(), f.frame_rate(), f.format());
+            }
             let mut candidates: Vec<FrameFormat> = Vec::new();
             for target_ff in [FrameFormat::YUYV, FrameFormat::NV12, FrameFormat::MJPEG] {
                 if all_fmts

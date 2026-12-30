@@ -65,6 +65,36 @@ pub fn list_cameras() -> Result<Vec<CameraDeviceInfo>, DoomScrollError> {
         .collect())
 }
 
+/// Picks the best real camera format from `compatible_camera_formats()` so we never
+/// silently downgrade to a broken 1 FPS mode.
+pub fn select_best_format(formats: &[CameraFormat], cfg: &FormatBenchmarkConfig) -> Option<CameraFormat> {
+    let target_pixels = (cfg.width as i64) * (cfg.height as i64);
+    formats
+        .iter()
+        .copied()
+        .filter(|f| {
+            cfg.preferred_format
+                .map_or(true, |pf| f.format() == pf)
+        })
+        .min_by_key(|f| {
+            let low_fps_penalty = if f.frame_rate() < 15 { 1u8 } else { 0u8 };
+            let res_exact_penalty = if f.width() == cfg.width && f.height() == cfg.height {
+                0u8
+            } else {
+                1u8
+            };
+            let px_dist = ((f.width() as i64) * (f.height() as i64) - target_pixels).unsigned_abs();
+            let fps_dist = (f.frame_rate() as i32 - cfg.fps as i32).unsigned_abs();
+            let fmt_rank = match f.format() {
+                FrameFormat::MJPEG => 0u8,
+                FrameFormat::NV12 => 1u8,
+                FrameFormat::YUYV => 2u8,
+                _ => 3u8,
+            };
+            (low_fps_penalty, res_exact_penalty, px_dist, fps_dist, fmt_rank)
+        })
+}
+
 /// Low-overhead 32×24 luma motion gate to skip AI inference when idle scene is static.
 pub struct MotionGate {
     prev_luma: [u8; MOTION_GRID_LEN],
@@ -107,7 +137,6 @@ impl MotionGate {
             for gx in 0..MOTION_GRID_W {
                 let px = x1 + (gx * rw) / MOTION_GRID_W;
                 let idx = (py * w + px) * 3;
-                // Integer BT.601 luma approximation: (77*R + 150*G + 29*B) >> 8
                 let luma = ((rgb[idx] as u32 * 77
                     + rgb[idx + 1] as u32 * 150
                     + rgb[idx + 2] as u32 * 29)
@@ -193,11 +222,32 @@ impl LatestFrameSlot {
             dst.resize(guard.rgb.len(), 0);
         }
         dst.copy_from_slice(&guard.rgb);
-        Some((guard.sequence, guard.width, guard.height, guard.decode_ms, guard.timestamp))
+        Some((
+            guard.sequence,
+            guard.width,
+            guard.height,
+            guard.decode_ms,
+            guard.timestamp,
+        ))
     }
 }
 
-/// Opens a camera with graceful MSMF format fallbacks.
+fn friendly_camera_error(raw: &str) -> String {
+    let lower = raw.to_ascii_lowercase();
+    if lower.contains("busy")
+        || lower.contains("in use")
+        || lower.contains("0xc00d3704")
+        || lower.contains("0x800700aa")
+        || lower.contains("access is denied")
+    {
+        format!("Kamera sedang dipakai aplikasi lain ({raw})")
+    } else {
+        raw.to_string()
+    }
+}
+
+/// Opens a camera preferring real high-FPS formats from `compatible_camera_formats()`
+/// before falling back to `AbsoluteHighestFrameRate` and `None`.
 pub fn open_camera_with_fallback(
     camera_index: u32,
     cfg: &FormatBenchmarkConfig,
@@ -205,6 +255,27 @@ pub fn open_camera_with_fallback(
     let idx = CameraIndex::Index(camera_index);
     let mut attempts: Vec<RequestedFormatType> = Vec::new();
 
+    if let Ok(mut probe) = Camera::new(
+        idx.clone(),
+        RequestedFormat::new::<RgbFormat>(RequestedFormatType::AbsoluteHighestFrameRate),
+    ) {
+        if let Ok(fmts) = probe.compatible_camera_formats() {
+            if let Some(best) = select_best_format(&fmts, cfg) {
+                attempts.push(RequestedFormatType::Exact(best));
+            }
+            if cfg.preferred_format.is_some() {
+                let any_cfg = FormatBenchmarkConfig {
+                    preferred_format: None,
+                    ..cfg.clone()
+                };
+                if let Some(best_any) = select_best_format(&fmts, &any_cfg) {
+                    attempts.push(RequestedFormatType::Exact(best_any));
+                }
+            }
+        }
+    }
+
+    attempts.push(RequestedFormatType::AbsoluteHighestFrameRate);
     if let Some(ff) = cfg.preferred_format {
         attempts.push(RequestedFormatType::Exact(CameraFormat::new(
             Resolution::new(cfg.width, cfg.height),
@@ -212,34 +283,37 @@ pub fn open_camera_with_fallback(
             cfg.fps,
         )));
     }
-    attempts.push(RequestedFormatType::Closest(CameraFormat::new(
-        Resolution::new(cfg.width, cfg.height),
-        cfg.preferred_format.unwrap_or(FrameFormat::MJPEG),
-        cfg.fps,
-    )));
-    attempts.push(RequestedFormatType::AbsoluteHighestFrameRate);
     attempts.push(RequestedFormatType::None);
 
-    let mut last_err = String::from("no formats attempted");
+    let mut last_err = String::from("tidak ada format kamera yang berhasil dibuka");
     for req_type in attempts {
         let requested = RequestedFormat::new::<RgbFormat>(req_type);
         match Camera::new(idx.clone(), requested) {
             Ok(mut cam) => match cam.open_stream() {
                 Ok(()) => {
                     let fmt = cam.camera_format();
+                    tracing::info!(
+                        width = fmt.width(),
+                        height = fmt.height(),
+                        fps = fmt.frame_rate(),
+                        format = ?fmt.format(),
+                        "Kamera MSMF aktif"
+                    );
                     return Ok((cam, fmt));
                 }
                 Err(err) => {
                     last_err = format!("open_stream({req_type:?}): {err}");
+                    tracing::warn!(%last_err, "Fallback format kamera");
                 }
             },
             Err(err) => {
                 last_err = format!("Camera::new({req_type:?}): {err}");
+                tracing::warn!(%last_err, "Fallback format kamera");
             }
         }
     }
 
-    Err(DoomScrollError::Camera(last_err))
+    Err(DoomScrollError::Camera(friendly_camera_error(&last_err)))
 }
 
 /// Dedicated MSMF capture thread with deadlock-safe atomic stop lifecycle.
@@ -248,32 +322,37 @@ pub struct CameraWorker {
     join_handle: Option<JoinHandle<()>>,
     pub active_format: CameraFormat,
     pub slot: Arc<LatestFrameSlot>,
+    pub last_error: Arc<Mutex<Option<String>>>,
 }
 
 impl CameraWorker {
     pub fn start(camera_index: u32, cfg: FormatBenchmarkConfig) -> Result<Self, DoomScrollError> {
         let slot = LatestFrameSlot::new();
         let stop_flag = Arc::new(AtomicBool::new(false));
+        let last_error = Arc::new(Mutex::new(None));
 
         let (ready_tx, ready_rx) = crossbeam_channel::bounded(1);
         let thread_slot = Arc::clone(&slot);
         let thread_stop = Arc::clone(&stop_flag);
+        let thread_err = Arc::clone(&last_error);
 
         let handle = thread::Builder::new()
             .name("doomscroll-camera".into())
             .spawn(move || {
-                let (mut camera, active_format) = match open_camera_with_fallback(camera_index, &cfg) {
-                    Ok(pair) => pair,
-                    Err(err) => {
-                        let _ = ready_tx.send(Err(err));
-                        return;
-                    }
-                };
+                let (mut camera, active_format) =
+                    match open_camera_with_fallback(camera_index, &cfg) {
+                        Ok(pair) => pair,
+                        Err(err) => {
+                            let _ = ready_tx.send(Err(err));
+                            return;
+                        }
+                    };
                 let _ = ready_tx.send(Ok(active_format));
 
                 let mut rgb_buf: Vec<u8> = Vec::with_capacity(
                     (active_format.width() * active_format.height() * 3) as usize,
                 );
+                let mut logged_decode_err = false;
 
                 while !thread_stop.load(Ordering::Acquire) {
                     let frame = match camera.frame() {
@@ -282,8 +361,10 @@ impl CameraWorker {
                             if thread_stop.load(Ordering::Acquire) {
                                 break;
                             }
-                            tracing::warn!(%err, "Gagal membaca frame kamera");
-                            thread::sleep(Duration::from_millis(10));
+                            let msg = friendly_camera_error(&err.to_string());
+                            *thread_err.lock().expect("err lock") = Some(msg.clone());
+                            tracing::warn!(error = %msg, "Gagal membaca frame kamera");
+                            thread::sleep(Duration::from_millis(20));
                             continue;
                         }
                     };
@@ -295,16 +376,36 @@ impl CameraWorker {
                     }
 
                     let t0 = Instant::now();
-                    if let Err(err) = frame.decode_image_to_buffer::<RgbFormat>(&mut rgb_buf) {
-                        tracing::warn!(%err, "decode_image_to_buffer gagal");
-                        continue;
+                    let decode_res = frame.decode_image_to_buffer::<RgbFormat>(&mut rgb_buf);
+                    if let Err(err) = decode_res {
+                        match frame.decode_image::<RgbFormat>() {
+                            Ok(img) => {
+                                let raw = img.into_raw();
+                                if rgb_buf.len() != raw.len() {
+                                    rgb_buf.resize(raw.len(), 0);
+                                }
+                                rgb_buf.copy_from_slice(&raw);
+                            }
+                            Err(err2) => {
+                                if !logged_decode_err {
+                                    logged_decode_err = true;
+                                    let msg = format!(
+                                        "decode {:?} gagal: {err} / fallback: {err2}",
+                                        frame.source_frame_format()
+                                    );
+                                    *thread_err.lock().expect("err lock") = Some(msg.clone());
+                                    tracing::warn!(error = %msg);
+                                }
+                                continue;
+                            }
+                        }
                     }
                     let decode_ms = t0.elapsed().as_secs_f32() * 1000.0;
                     thread_slot.publish(res.width(), res.height(), &rgb_buf, decode_ms);
                 }
 
                 // MSMF deadlock-safe teardown: stop_stream() runs INSIDE the capture thread
-                // only after the blocking loop has exited via `stop_flag`.
+                // only after the blocking loop exits via `stop_flag`.
                 let _ = camera.stop_stream();
                 drop(camera);
                 tracing::info!("Kamera MSMF ditutup bersih (atomic stop)");
@@ -320,7 +421,12 @@ impl CameraWorker {
             join_handle: Some(handle),
             active_format,
             slot,
+            last_error,
         })
+    }
+
+    pub fn last_error(&self) -> Option<String> {
+        self.last_error.lock().expect("err lock").clone()
     }
 
     pub fn stop(&mut self) {
@@ -342,13 +448,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn select_best_format_prefers_high_fps_over_one_fps() {
+        let fmts = [
+            CameraFormat::new(Resolution::new(640, 480), FrameFormat::YUYV, 1),
+            CameraFormat::new(Resolution::new(640, 480), FrameFormat::YUYV, 30),
+            CameraFormat::new(Resolution::new(1280, 720), FrameFormat::MJPEG, 30),
+        ];
+        let cfg = FormatBenchmarkConfig {
+            width: 640,
+            height: 480,
+            fps: 30,
+            preferred_format: Some(FrameFormat::YUYV),
+        };
+        let picked = select_best_format(&fmts, &cfg).expect("format picked");
+        assert_eq!(picked.frame_rate(), 30);
+        assert_eq!(picked.format(), FrameFormat::YUYV);
+    }
+
+    #[test]
     fn motion_gate_detects_static_vs_moving_frames() {
         let mut gate = MotionGate::new(4.0);
         let w = 64u32;
         let h = 48u32;
         let frame_a = vec![40u8; (w * h * 3) as usize];
         let mut frame_b = frame_a.clone();
-        // Change a sizable patch inside ROI
         for y in 12..36 {
             for x in 16..48 {
                 let i = (y * w as usize + x) * 3;

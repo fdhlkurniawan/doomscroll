@@ -1,40 +1,76 @@
 pub mod camera;
 pub mod config;
 pub mod error;
+pub mod gesture;
 pub mod inference;
+pub mod input;
 mod ipc;
 mod logging;
+pub mod pipeline;
 mod state;
 mod tray;
 
-use tauri::{Emitter, Manager, RunEvent};
+use std::sync::Mutex;
+
+use tauri::{Manager, RunEvent};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
-use crate::state::AppState;
+use crate::state::{toggle_tracking_and_notify, AppState};
+
+struct ActiveHotkey(Mutex<Option<Shortcut>>);
+
+fn hotkey_candidates() -> Vec<(&'static str, Shortcut)> {
+    vec![
+        (
+            "Ctrl+Alt+G",
+            Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyG),
+        ),
+        (
+            "Ctrl+Alt+Shift+D",
+            Shortcut::new(
+                Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
+                Code::KeyD,
+            ),
+        ),
+        (
+            "Ctrl+Alt+Shift+S",
+            Shortcut::new(
+                Some(Modifiers::CONTROL | Modifiers::ALT | Modifiers::SHIFT),
+                Code::KeyS,
+            ),
+        ),
+    ]
+}
 
 pub fn run() {
     let (log_dir, log_guard) = logging::init_logging();
     let (config_path, cfg) = config::load_or_create();
-    let lock_shortcut = Shortcut::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyG);
 
     tracing::info!(
         hotkey = %cfg.hotkey,
         profile = ?cfg.profile,
-        "Memulai DoomScroll v0.1.0 (tray-first)"
+        "Memulai DoomScroll v0.1.0 (tray-first, kamera mati saat startup)"
     );
 
     let app_state = AppState::new(cfg, config_path, log_dir);
 
     let app = tauri::Builder::default()
         .manage(app_state)
+        .manage(ActiveHotkey(Mutex::new(None)))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if event.state() == ShortcutState::Pressed && shortcut == &lock_shortcut {
-                        let snap = app.state::<AppState>().toggle_lock();
-                        tracing::info!(status = ?snap.status, "Status sensor diubah lewat hotkey Ctrl+Alt+G");
-                        let _ = app.emit("app-state-changed", &snap);
-                        tray::refresh_tray_menu(app);
+                    if event.state() == ShortcutState::Pressed {
+                        let matched = app
+                            .state::<ActiveHotkey>()
+                            .0
+                            .lock()
+                            .expect("hotkey lock")
+                            .as_ref()
+                            .is_some_and(|s| s == shortcut);
+                        if matched {
+                            let _ = toggle_tracking_and_notify(app, "hotkey");
+                        }
                     }
                 })
                 .build(),
@@ -44,6 +80,7 @@ pub fn run() {
             ipc::toggle_lock,
             ipc::set_profile,
             ipc::set_hud_enabled,
+            ipc::set_camera_index,
             ipc::list_cameras,
             ipc::get_inference_status,
         ])
@@ -51,13 +88,29 @@ pub fn run() {
             if let Some(guard) = log_guard {
                 app.manage(guard);
             }
-            tray::setup_tray(app.handle())?;
 
-            if let Err(err) = app.global_shortcut().register(lock_shortcut) {
-                tracing::warn!(%err, "Gagal mendaftarkan hotkey global Ctrl+Alt+G (mungkin sedang dipakai aplikasi lain)");
-            } else {
-                tracing::info!("Hotkey global Ctrl+Alt+G terdaftar");
+            let mut chosen: Option<(&'static str, Shortcut)> = None;
+            for (label, sc) in hotkey_candidates() {
+                match app.global_shortcut().register(sc) {
+                    Ok(()) => {
+                        tracing::info!(hotkey = label, "Hotkey global terdaftar");
+                        chosen = Some((label, sc));
+                        break;
+                    }
+                    Err(err) => {
+                        tracing::warn!(hotkey = label, %err, "Hotkey bentrok, mencoba alternatif");
+                    }
+                }
             }
+            if let Some((label, sc)) = chosen {
+                *app.state::<ActiveHotkey>().0.lock().expect("hotkey lock") = Some(sc);
+                app.state::<AppState>().set_active_hotkey(label.to_string());
+            } else {
+                app.state::<AppState>()
+                    .set_active_hotkey("Tidak tersedia".to_string());
+            }
+
+            tray::setup_tray(app.handle())?;
             Ok(())
         })
         .build(tauri::generate_context!())
@@ -67,7 +120,9 @@ pub fn run() {
         if let RunEvent::ExitRequested { api, .. } = event {
             if !app_handle.state::<AppState>().is_exit_requested() {
                 api.prevent_exit();
-                tracing::info!("Control Center ditutup — WebView2 dihancurkan, DoomScroll tetap berjalan di tray");
+                tracing::info!(
+                    "Control Center ditutup — WebView2 dihancurkan, DoomScroll tetap berjalan di tray"
+                );
             }
         }
     });
