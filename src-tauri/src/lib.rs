@@ -80,6 +80,7 @@ pub fn run() {
             ipc::toggle_lock,
             ipc::set_profile,
             ipc::set_hud_enabled,
+            ipc::update_gesture_settings,
             ipc::set_camera_index,
             ipc::list_cameras,
             ipc::get_inference_status,

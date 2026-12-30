@@ -38,6 +38,10 @@ pub struct AppSnapshot {
     pub tracking_enabled: bool,
     pub profile: AppProfile,
     pub hud_enabled: bool,
+    pub enable_right_click: bool,
+    pub dwell_click_enabled: bool,
+    pub cursor_sensitivity: f32,
+    pub trigger_up: f32,
     pub hotkey: String,
     pub active_hotkey: String,
     pub camera_index: u32,
@@ -173,6 +177,33 @@ impl AppState {
         self.snapshot()
     }
 
+    pub fn update_gesture_settings(
+        &self,
+        enable_right_click: bool,
+        dwell_click_enabled: bool,
+        cursor_sensitivity: f32,
+        trigger_up: f32,
+    ) -> AppSnapshot {
+        let cfg_clone = {
+            let mut cfg = self.config.lock().expect("config lock");
+            let sens = cursor_sensitivity.clamp(0.5, 3.0);
+            let trig = trigger_up.clamp(1.04, 1.30);
+            cfg.thresholds.enable_right_click = enable_right_click;
+            cfg.thresholds.dwell_click_enabled = dwell_click_enabled;
+            cfg.thresholds.cursor_sensitivity = (sens * 100.0).round() / 100.0;
+            cfg.thresholds.trigger_up = (trig * 100.0).round() / 100.0;
+            cfg.thresholds.other_curled_max =
+                ((cfg.thresholds.trigger_up - 0.06).min(1.10) * 100.0).round() / 100.0;
+            cfg.thresholds.trigger_freeze_above =
+                ((cfg.thresholds.trigger_up - 0.08) * 100.0).round() / 100.0;
+            cfg.clone()
+        };
+        if let Err(err) = save_to(&self.config_path, &cfg_clone) {
+            tracing::warn!(%err, "Gagal menyimpan pengaturan gestur");
+        }
+        self.snapshot()
+    }
+
     pub fn snapshot(&self) -> AppSnapshot {
         let cfg = self.config.lock().expect("config lock");
         let rt = self.runtime.lock().expect("runtime lock");
@@ -181,6 +212,10 @@ impl AppState {
             tracking_enabled: rt.tracking_enabled,
             profile: cfg.profile,
             hud_enabled: cfg.hud,
+            enable_right_click: cfg.thresholds.enable_right_click,
+            dwell_click_enabled: cfg.thresholds.dwell_click_enabled,
+            cursor_sensitivity: cfg.thresholds.cursor_sensitivity,
+            trigger_up: cfg.thresholds.trigger_up,
             hotkey: cfg.hotkey.clone(),
             active_hotkey: rt.active_hotkey.clone(),
             camera_index: rt.camera_index,
@@ -232,9 +267,9 @@ pub fn open_or_focus_control_center(app: &AppHandle) {
         CONTROL_CENTER_LABEL,
         WebviewUrl::App("index.html".into()),
     )
-    .title("DoomScroll — Control Center")
-    .inner_size(760.0, 660.0)
-    .min_inner_size(620.0, 500.0)
+    .title("DoomScroll")
+    .inner_size(660.0, 540.0)
+    .min_inner_size(540.0, 460.0)
     .resizable(true)
     .center()
     .build()
@@ -280,5 +315,18 @@ mod tests {
         assert!(!st.is_exit_requested());
         st.request_exit();
         assert!(st.is_exit_requested());
+    }
+
+    #[test]
+    fn update_gesture_settings_clamps_and_couples_thresholds() {
+        let st = make_state();
+        let snap = st.update_gesture_settings(false, true, 9.0, 1.24);
+        assert!(!snap.enable_right_click);
+        assert!(snap.dwell_click_enabled);
+        assert!((snap.cursor_sensitivity - 3.0).abs() < 1e-5);
+        assert!((snap.trigger_up - 1.24).abs() < 1e-5);
+        let cfg = st.config_snapshot();
+        assert!((cfg.thresholds.other_curled_max - 1.10).abs() < 1e-5);
+        assert!((cfg.thresholds.trigger_freeze_above - 1.16).abs() < 1e-5);
     }
 }

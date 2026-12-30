@@ -51,6 +51,25 @@ pub fn set_hud_enabled(
 }
 
 #[tauri::command]
+pub fn update_gesture_settings(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enable_right_click: bool,
+    dwell_click_enabled: bool,
+    cursor_sensitivity: f32,
+    trigger_up: f32,
+) -> AppSnapshot {
+    let snap = state.update_gesture_settings(
+        enable_right_click,
+        dwell_click_enabled,
+        cursor_sensitivity,
+        trigger_up,
+    );
+    let _ = app.emit("app-state-changed", &snap);
+    snap
+}
+
+#[tauri::command]
 pub fn set_camera_index(app: AppHandle, state: State<'_, AppState>, index: u32) -> AppSnapshot {
     let snap = state.set_camera_index(index);
     tracing::info!(index, "Kamera aktif dipilih");
