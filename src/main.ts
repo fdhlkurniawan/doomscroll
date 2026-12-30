@@ -8,10 +8,15 @@ interface AppSnapshot {
   status: SensorStatus;
   tracking_enabled: boolean;
   profile: AppProfile;
+  auto_profile: boolean;
+  smart_cruise_enabled: boolean;
+  smart_cruise_speed: number;
   hud_enabled: boolean;
   enable_right_click: boolean;
   dwell_click_enabled: boolean;
+  invert_discrete_scroll: boolean;
   cursor_sensitivity: number;
+  thumb_click_up: number;
   trigger_up: number;
   hotkey: string;
   active_hotkey: string;
@@ -28,6 +33,21 @@ interface CameraDeviceInfo {
   description: string;
 }
 
+interface PreviewFramePayload {
+  imageDataUrl: string;
+  landmarks: [number, number][] | null;
+  status: SensorStatus;
+}
+
+const HAND_CONNECTIONS: [number, number][] = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17],
+];
+
 const el = <T extends Element>(id: string): T => {
   const node = document.getElementById(id);
   if (!node) throw new Error(`Missing element #${id}`);
@@ -43,16 +63,29 @@ const hotkeyLabel = el<HTMLSpanElement>("hotkeyLabel");
 const cameraErrorText = el<HTMLParagraphElement>("cameraErrorText");
 const mainSwitch = el<HTMLButtonElement>("mainSwitch");
 
+const swAutoProfile = el<HTMLButtonElement>("swAutoProfile");
+const swSmartCruise = el<HTMLButtonElement>("swSmartCruise");
 const swRightClick = el<HTMLButtonElement>("swRightClick");
 const swDwellClick = el<HTMLButtonElement>("swDwellClick");
+const swInvertScroll = el<HTMLButtonElement>("swInvertScroll");
+const swPreview = el<HTMLButtonElement>("swPreview");
 const swHud = el<HTMLButtonElement>("swHud");
+const btnTestHud = el<HTMLButtonElement>("btnTestHud");
 
 const cameraSelect = el<HTMLSelectElement>("cameraSelect");
 const camStatePill = el<HTMLSpanElement>("camStatePill");
+const previewStage = el<HTMLDivElement>("previewStage");
+const previewImg = el<HTMLImageElement>("previewImg");
+const previewOverlay = el<HTMLCanvasElement>("previewOverlay");
+const previewEmpty = el<HTMLDivElement>("previewEmpty");
+const previewCtx = previewOverlay.getContext("2d");
+
 const sensSlider = el<HTMLInputElement>("sensSlider");
 const sensVal = el<HTMLSpanElement>("sensVal");
-const trigSlider = el<HTMLInputElement>("trigSlider");
-const trigVal = el<HTMLSpanElement>("trigVal");
+const thumbSlider = el<HTMLInputElement>("thumbSlider");
+const thumbVal = el<HTMLSpanElement>("thumbVal");
+const cruiseSlider = el<HTMLInputElement>("cruiseSlider");
+const cruiseVal = el<HTMLSpanElement>("cruiseVal");
 
 const SUN_SVG =
   '<circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>';
@@ -79,7 +112,25 @@ function setSwitch(btn: HTMLButtonElement, on: boolean): void {
   btn.setAttribute("aria-checked", String(on));
 }
 
+function isSwitchOn(btn: HTMLButtonElement): boolean {
+  return btn.getAttribute("aria-checked") === "true";
+}
+
+function stopPreview(): void {
+  setSwitch(swPreview, false);
+  previewStage.classList.add("hidden");
+  previewImg.removeAttribute("src");
+  previewEmpty.classList.remove("hidden");
+  if (previewCtx) {
+    previewCtx.clearRect(0, 0, previewOverlay.width, previewOverlay.height);
+  }
+  void invoke("set_preview_active", { active: false });
+}
+
 function selectPane(paneKey: string): void {
+  if (paneKey !== "kamera" && isSwitchOn(swPreview)) {
+    stopPreview();
+  }
   document.querySelectorAll<HTMLButtonElement>(".pane-tab").forEach((tab) => {
     const active = tab.dataset.pane === paneKey;
     tab.classList.toggle("active", active);
@@ -118,8 +169,11 @@ function render(snap: AppSnapshot): void {
     card.classList.toggle("active", card.dataset.profile === snap.profile);
   });
 
+  setSwitch(swAutoProfile, snap.auto_profile);
+  setSwitch(swSmartCruise, snap.smart_cruise_enabled);
   setSwitch(swRightClick, snap.enable_right_click);
   setSwitch(swDwellClick, snap.dwell_click_enabled);
+  setSwitch(swInvertScroll, snap.invert_discrete_scroll);
   setSwitch(swHud, snap.hud_enabled);
 
   if (cameraSelect.options.length > 0) {
@@ -128,16 +182,50 @@ function render(snap: AppSnapshot): void {
 
   sensSlider.value = snap.cursor_sensitivity.toFixed(2);
   sensVal.textContent = `${snap.cursor_sensitivity.toFixed(2)}×`;
-  trigSlider.value = snap.trigger_up.toFixed(2);
-  trigVal.textContent = snap.trigger_up.toFixed(2);
+  thumbSlider.value = snap.thumb_click_up.toFixed(2);
+  thumbVal.textContent = snap.thumb_click_up.toFixed(2);
+  cruiseSlider.value = snap.smart_cruise_speed.toFixed(1);
+  cruiseVal.textContent = `${snap.smart_cruise_speed.toFixed(1)}×`;
+
+  if (!isActive && isSwitchOn(swPreview)) {
+    previewEmpty.textContent = "Aktifkan Kontrol Gestur untuk melihat pratinjau";
+    previewEmpty.classList.remove("hidden");
+  }
+}
+
+function drawPreviewLandmarks(landmarks: [number, number][] | null): void {
+  if (!previewCtx) return;
+  const w = previewOverlay.width;
+  const h = previewOverlay.height;
+  previewCtx.clearRect(0, 0, w, h);
+  if (!landmarks || landmarks.length < 21) return;
+
+  previewCtx.strokeStyle = "rgba(16, 185, 129, 0.88)";
+  previewCtx.lineWidth = 2;
+  for (const [a, b] of HAND_CONNECTIONS) {
+    previewCtx.beginPath();
+    previewCtx.moveTo(landmarks[a][0] * w, landmarks[a][1] * h);
+    previewCtx.lineTo(landmarks[b][0] * w, landmarks[b][1] * h);
+    previewCtx.stroke();
+  }
+
+  for (let i = 0; i < 21; i++) {
+    const isTip = i === 4 || i === 8 || i === 12 || i === 16 || i === 20;
+    previewCtx.beginPath();
+    previewCtx.arc(landmarks[i][0] * w, landmarks[i][1] * h, isTip ? 3.5 : 2, 0, Math.PI * 2);
+    previewCtx.fillStyle = isTip ? "#fafafa" : "#a1a1aa";
+    previewCtx.fill();
+  }
 }
 
 async function persistGestureSettings(): Promise<void> {
   const snap = await invoke<AppSnapshot>("update_gesture_settings", {
-    enableRightClick: swRightClick.getAttribute("aria-checked") === "true",
-    dwellClickEnabled: swDwellClick.getAttribute("aria-checked") === "true",
+    enableRightClick: isSwitchOn(swRightClick),
+    dwellClickEnabled: isSwitchOn(swDwellClick),
+    invertDiscreteScroll: isSwitchOn(swInvertScroll),
     cursorSensitivity: Number(sensSlider.value),
-    triggerUp: Number(trigSlider.value),
+    thumbClickUp: Number(thumbSlider.value),
+    smartCruiseSpeed: Number(cruiseSlider.value),
   });
   render(snap);
 }
@@ -197,23 +285,59 @@ async function init(): Promise<void> {
     });
   });
 
+  swAutoProfile.addEventListener("click", async () => {
+    const next = !isSwitchOn(swAutoProfile);
+    setSwitch(swAutoProfile, next);
+    const snap = await invoke<AppSnapshot>("set_auto_profile", { enabled: next });
+    render(snap);
+  });
+
+  swSmartCruise.addEventListener("click", async () => {
+    const next = !isSwitchOn(swSmartCruise);
+    setSwitch(swSmartCruise, next);
+    const snap = await invoke<AppSnapshot>("set_smart_cruise", { enabled: next });
+    render(snap);
+  });
+
   swRightClick.addEventListener("click", () => {
-    const next = swRightClick.getAttribute("aria-checked") !== "true";
-    setSwitch(swRightClick, next);
+    setSwitch(swRightClick, !isSwitchOn(swRightClick));
     void persistGestureSettings();
   });
 
   swDwellClick.addEventListener("click", () => {
-    const next = swDwellClick.getAttribute("aria-checked") !== "true";
-    setSwitch(swDwellClick, next);
+    setSwitch(swDwellClick, !isSwitchOn(swDwellClick));
     void persistGestureSettings();
   });
 
+  swInvertScroll.addEventListener("click", () => {
+    setSwitch(swInvertScroll, !isSwitchOn(swInvertScroll));
+    void persistGestureSettings();
+  });
+
+  swPreview.addEventListener("click", async () => {
+    const next = !isSwitchOn(swPreview);
+    if (!next) {
+      stopPreview();
+      return;
+    }
+    setSwitch(swPreview, true);
+    previewStage.classList.remove("hidden");
+    previewEmpty.textContent = lastSnap?.tracking_enabled
+      ? "Memuat pratinjau kamera"
+      : "Aktifkan Kontrol Gestur untuk melihat pratinjau";
+    previewEmpty.classList.remove("hidden");
+    await invoke("set_preview_active", { active: true });
+  });
+
   swHud.addEventListener("click", async () => {
-    const next = swHud.getAttribute("aria-checked") !== "true";
+    const next = !isSwitchOn(swHud);
     setSwitch(swHud, next);
     const snap = await invoke<AppSnapshot>("set_hud_enabled", { enabled: next });
     render(snap);
+  });
+
+  btnTestHud.addEventListener("click", () => {
+    void invoke("test_hud_notification");
   });
 
   cameraSelect.addEventListener("change", async () => {
@@ -228,9 +352,18 @@ async function init(): Promise<void> {
     scheduleSaveGestureSettings();
   });
 
-  trigSlider.addEventListener("input", () => {
-    trigVal.textContent = Number(trigSlider.value).toFixed(2);
+  thumbSlider.addEventListener("input", () => {
+    thumbVal.textContent = Number(thumbSlider.value).toFixed(2);
     scheduleSaveGestureSettings();
+  });
+
+  cruiseSlider.addEventListener("input", () => {
+    cruiseVal.textContent = `${Number(cruiseSlider.value).toFixed(1)}×`;
+    scheduleSaveGestureSettings();
+  });
+
+  window.addEventListener("beforeunload", () => {
+    void invoke("set_preview_active", { active: false });
   });
 
   try {
@@ -245,6 +378,13 @@ async function init(): Promise<void> {
     if (!saveTimer || !lastSnap) {
       render(event.payload);
     }
+  });
+
+  await listen<PreviewFramePayload>("camera-preview-frame", (event) => {
+    if (!isSwitchOn(swPreview)) return;
+    previewImg.src = event.payload.imageDataUrl;
+    previewEmpty.classList.add("hidden");
+    drawPreviewLandmarks(event.payload.landmarks);
   });
 }
 

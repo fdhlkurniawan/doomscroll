@@ -11,6 +11,8 @@ pub const TRAY_ID: &str = "main-tray";
 
 const ID_STATUS: &str = "status";
 const ID_TOGGLE_LOCK: &str = "toggle_lock";
+const ID_AUTO_PROFILE: &str = "auto_profile";
+const ID_SMART_CRUISE: &str = "smart_cruise";
 const ID_OPEN_CONTROL_CENTER: &str = "open_control_center";
 const ID_QUIT: &str = "quit";
 
@@ -40,6 +42,23 @@ fn build_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, tauri::Error> {
         profile_menu.append(&item)?;
     }
 
+    let auto_prof_item = CheckMenuItem::with_id(
+        app,
+        ID_AUTO_PROFILE,
+        "Auto-Profil",
+        true,
+        snapshot.auto_profile,
+        None::<&str>,
+    )?;
+    let cruise_item = CheckMenuItem::with_id(
+        app,
+        ID_SMART_CRUISE,
+        "Smart Cruise (Scroll Otomatis)",
+        true,
+        snapshot.smart_cruise_enabled,
+        None::<&str>,
+    )?;
+
     let open_cc_item = MenuItem::with_id(
         app,
         ID_OPEN_CONTROL_CENTER,
@@ -58,6 +77,8 @@ fn build_tray_menu(app: &AppHandle) -> Result<Menu<tauri::Wry>, tauri::Error> {
             &sep1,
             &lock_item,
             &profile_menu,
+            &auto_prof_item,
+            &cruise_item,
             &open_cc_item,
             &sep2,
             &quit_item,
@@ -91,13 +112,24 @@ pub fn setup_tray(app: &AppHandle) -> Result<(), DoomScrollError> {
                 open_or_focus_control_center(app);
             } else if id == ID_TOGGLE_LOCK {
                 let _ = toggle_tracking_and_notify(app, "tray");
+            } else if id == ID_AUTO_PROFILE {
+                let cur = app.state::<AppState>().snapshot().auto_profile;
+                let snap = app.state::<AppState>().set_auto_profile(!cur);
+                let _ = app.emit("app-state-changed", &snap);
+                refresh_tray_menu(app);
+            } else if id == ID_SMART_CRUISE {
+                let cur = app.state::<AppState>().snapshot().smart_cruise_enabled;
+                let snap = app.state::<AppState>().set_smart_cruise(!cur);
+                let _ = app.emit("app-state-changed", &snap);
+                refresh_tray_menu(app);
             } else if id == ID_QUIT {
                 tracing::info!("Keluar diminta dari System Tray");
                 app.state::<AppState>().stop_pipeline();
+                app.state::<AppState>().shutdown_hud();
                 app.state::<AppState>().request_exit();
                 app.exit(0);
             } else if let Some(profile) = AppProfile::ALL.into_iter().find(|p| p.id() == id) {
-                let snap = app.state::<AppState>().set_profile(profile);
+                let (snap, _) = app.state::<AppState>().set_profile(profile, true);
                 tracing::info!(?profile, "Profil diubah dari tray");
                 let _ = app.emit("app-state-changed", &snap);
                 refresh_tray_menu(app);

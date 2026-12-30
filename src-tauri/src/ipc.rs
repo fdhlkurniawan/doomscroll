@@ -30,8 +30,34 @@ pub fn set_profile(
     state: State<'_, AppState>,
     profile: AppProfile,
 ) -> AppSnapshot {
-    let snap = state.set_profile(profile);
+    let (snap, _) = state.set_profile(profile, true);
     tracing::info!(?profile, "Profil diubah dari Control Center");
+    let _ = app.emit("app-state-changed", &snap);
+    refresh_tray_menu(&app);
+    snap
+}
+
+#[tauri::command]
+pub fn set_auto_profile(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> AppSnapshot {
+    let snap = state.set_auto_profile(enabled);
+    tracing::info!(enabled, "Auto-Profil diubah");
+    let _ = app.emit("app-state-changed", &snap);
+    refresh_tray_menu(&app);
+    snap
+}
+
+#[tauri::command]
+pub fn set_smart_cruise(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    enabled: bool,
+) -> AppSnapshot {
+    let snap = state.set_smart_cruise(enabled);
+    tracing::info!(enabled, "Smart Cruise diubah");
     let _ = app.emit("app-state-changed", &snap);
     refresh_tray_menu(&app);
     snap
@@ -44,26 +70,41 @@ pub fn set_hud_enabled(
     enabled: bool,
 ) -> AppSnapshot {
     let snap = state.set_hud_enabled(enabled);
-    tracing::info!(enabled, "Preferensi Mini HUD diubah");
+    tracing::info!(enabled, "Preferensi notifikasi HUD diubah");
     let _ = app.emit("app-state-changed", &snap);
     refresh_tray_menu(&app);
     snap
 }
 
 #[tauri::command]
+pub fn test_hud_notification(state: State<'_, AppState>) {
+    state.test_hud_notification();
+}
+
+#[tauri::command]
+pub fn set_preview_active(state: State<'_, AppState>, active: bool) {
+    state.set_preview_active(active);
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub fn update_gesture_settings(
     app: AppHandle,
     state: State<'_, AppState>,
     enable_right_click: bool,
     dwell_click_enabled: bool,
+    invert_discrete_scroll: bool,
     cursor_sensitivity: f32,
-    trigger_up: f32,
+    thumb_click_up: f32,
+    smart_cruise_speed: f32,
 ) -> AppSnapshot {
     let snap = state.update_gesture_settings(
         enable_right_click,
         dwell_click_enabled,
+        invert_discrete_scroll,
         cursor_sensitivity,
-        trigger_up,
+        thumb_click_up,
+        smart_cruise_speed,
     );
     let _ = app.emit("app-state-changed", &snap);
     snap

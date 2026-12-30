@@ -39,16 +39,17 @@
       </button>
     </header>
 
-    <!-- Tab: Kontrol -->
+    <!-- Main Content -->
     <main class="content">
+      <!-- Tab: Kontrol -->
       <section id="pane-kontrol" class="inner-pane">
         <div class="card hero-card">
           <div class="hero-left">
             <div class="hero-emblem" id="heroEmblem">
               <svg width="28" height="28" viewBox="0 0 64 64" aria-hidden="true">
-                <path id="heroArcTop" d="M21 20A16 16 0 0 1 46 25" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" />
-                <path id="heroArcBot" d="M43 44A16 16 0 0 1 18 39" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" opacity="0.45" />
-                <circle id="heroCore" cx="32" cy="32" r="5.5" fill="currentColor" />
+                <path d="M21 20A16 16 0 0 1 46 25" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" />
+                <path d="M43 44A16 16 0 0 1 18 39" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" opacity="0.45" />
+                <circle cx="32" cy="32" r="5.5" fill="currentColor" />
               </svg>
             </div>
             <div class="hero-text">
@@ -88,7 +89,7 @@
               </span>
               <span class="prof-copy">
                 <strong>Video Pendek</strong>
-                <small>TikTok dan Reels</small>
+                <small>1 ayunan per video</small>
               </span>
             </button>
 
@@ -108,7 +109,7 @@
               </span>
               <span class="prof-copy">
                 <strong>Media</strong>
-                <small>Musik dan film</small>
+                <small>Pindah trek</small>
               </span>
             </button>
 
@@ -123,69 +124,95 @@
             </button>
           </div>
         </div>
+
+        <div class="card list-card">
+          <div class="option-row">
+            <div>
+              <strong>Auto-Profil</strong>
+              <small>Sesuaikan mode otomatis ikut aplikasi aktif</small>
+            </div>
+            <button id="swAutoProfile" class="switch" type="button" role="switch" aria-checked="true" aria-label="Auto-Profil">
+              <span class="knob"></span>
+            </button>
+          </div>
+          <div class="option-row">
+            <div>
+              <strong>Smart Cruise</strong>
+              <small>Scroll perlahan otomatis saat membaca</small>
+            </div>
+            <button id="swSmartCruise" class="switch" type="button" role="switch" aria-checked="false" aria-label="Smart Cruise">
+              <span class="knob"></span>
+            </button>
+          </div>
+        </div>
       </section>
 
       <!-- Tab: Gestur -->
       <section id="pane-gestur" class="inner-pane hidden">
         <div class="gesture-grid">
           <div class="card gesture-card">
-            <svg width="42" height="36" viewBox="0 0 42 36" aria-hidden="true">
-              <rect x="2" y="4" width="7" height="28" rx="3.5" class="bar-primary" />
-              <rect x="12" y="2" width="7" height="30" rx="3.5" class="bar-primary" />
-              <rect x="22" y="19" width="7" height="13" rx="3.5" class="bar-rest" />
-              <rect x="32" y="21" width="7" height="11" rx="3.5" class="bar-rest" />
+            <svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+              <rect x="0" y="21" width="6" height="11" rx="3" transform="rotate(-14 3 26)" class="bar-rest" />
+              <rect x="9" y="4" width="7" height="28" rx="3.5" class="bar-primary" />
+              <rect x="19" y="2" width="7" height="30" rx="3.5" class="bar-primary" />
+              <rect x="29" y="19" width="7" height="13" rx="3.5" class="bar-rest" />
+              <rect x="39" y="21" width="7" height="11" rx="3.5" class="bar-rest" />
             </svg>
             <div>
               <strong>Gerak Kursor</strong>
-              <small>Telunjuk dan tengah</small>
+              <small>Ujung telunjuk dan tengah</small>
             </div>
           </div>
 
           <div class="card gesture-card">
-            <svg width="42" height="36" viewBox="0 0 42 36" aria-hidden="true">
-              <rect x="2" y="4" width="7" height="28" rx="3.5" class="bar-soft" />
-              <rect x="12" y="2" width="7" height="30" rx="3.5" class="bar-soft" />
-              <rect x="22" y="19" width="7" height="13" rx="3.5" class="bar-rest" />
-              <rect x="32" y="7" width="7" height="25" rx="3.5" class="bar-mint" />
+            <svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+              <rect x="0" y="15" width="6.5" height="17" rx="3.2" transform="rotate(-26 3 24)" class="bar-mint" />
+              <rect x="9" y="4" width="7" height="28" rx="3.5" class="bar-soft" />
+              <rect x="19" y="2" width="7" height="30" rx="3.5" class="bar-soft" />
+              <rect x="29" y="19" width="7" height="13" rx="3.5" class="bar-rest" />
+              <rect x="39" y="21" width="7" height="11" rx="3.5" class="bar-rest" />
             </svg>
             <div>
               <strong>Klik Kiri</strong>
+              <small>Tambah buka jempol</small>
+            </div>
+          </div>
+
+          <div class="card gesture-card">
+            <svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+              <rect x="0" y="21" width="6" height="11" rx="3" transform="rotate(-14 3 26)" class="bar-rest" />
+              <rect x="9" y="4" width="7" height="28" rx="3.5" class="bar-soft" />
+              <rect x="19" y="2" width="7" height="30" rx="3.5" class="bar-soft" />
+              <rect x="29" y="19" width="7" height="13" rx="3.5" class="bar-rest" />
+              <rect x="39" y="7" width="7" height="25" rx="3.5" class="bar-amber" />
+            </svg>
+            <div>
+              <strong>Klik Kanan</strong>
               <small>Tambah angkat kelingking</small>
             </div>
           </div>
 
           <div class="card gesture-card">
-            <svg width="42" height="36" viewBox="0 0 42 36" aria-hidden="true">
-              <rect x="2" y="4" width="7" height="28" rx="3.5" class="bar-soft" />
-              <rect x="12" y="2" width="7" height="30" rx="3.5" class="bar-soft" />
-              <rect x="22" y="5" width="7" height="27" rx="3.5" class="bar-amber" />
-              <rect x="32" y="21" width="7" height="11" rx="3.5" class="bar-rest" />
-            </svg>
-            <div>
-              <strong>Klik Kanan</strong>
-              <small>Tambah angkat jari manis</small>
-            </div>
-          </div>
-
-          <div class="card gesture-card">
-            <svg width="42" height="36" viewBox="0 0 42 36" aria-hidden="true">
-              <rect x="2" y="4" width="7" height="28" rx="3.5" class="bar-primary" />
-              <rect x="12" y="2" width="7" height="30" rx="3.5" class="bar-primary" />
-              <rect x="22" y="5" width="7" height="27" rx="3.5" class="bar-primary" />
-              <rect x="32" y="8" width="7" height="24" rx="3.5" class="bar-primary" />
+            <svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+              <rect x="0" y="21" width="6" height="11" rx="3" transform="rotate(-14 3 26)" class="bar-rest" />
+              <rect x="9" y="4" width="7" height="28" rx="3.5" class="bar-primary" />
+              <rect x="19" y="2" width="7" height="30" rx="3.5" class="bar-primary" />
+              <rect x="29" y="5" width="7" height="27" rx="3.5" class="bar-primary" />
+              <rect x="39" y="8" width="7" height="24" rx="3.5" class="bar-primary" />
             </svg>
             <div>
               <strong>Scroll Halaman</strong>
-              <small>Buka empat jari</small>
+              <small>Empat ujung jari</small>
             </div>
           </div>
 
           <div class="card gesture-card">
-            <svg width="42" height="36" viewBox="0 0 42 36" aria-hidden="true">
-              <rect x="2" y="20" width="7" height="12" rx="3.5" class="bar-muted" />
-              <rect x="12" y="19" width="7" height="13" rx="3.5" class="bar-muted" />
-              <rect x="22" y="19" width="7" height="13" rx="3.5" class="bar-muted" />
-              <rect x="32" y="21" width="7" height="11" rx="3.5" class="bar-muted" />
+            <svg width="48" height="36" viewBox="0 0 48 36" aria-hidden="true">
+              <rect x="0" y="22" width="6" height="10" rx="3" class="bar-muted" />
+              <rect x="9" y="20" width="7" height="12" rx="3.5" class="bar-muted" />
+              <rect x="19" y="19" width="7" height="13" rx="3.5" class="bar-muted" />
+              <rect x="29" y="19" width="7" height="13" rx="3.5" class="bar-muted" />
+              <rect x="39" y="21" width="7" height="11" rx="3.5" class="bar-muted" />
             </svg>
             <div>
               <strong>Geser Ulang Tangan</strong>
@@ -212,7 +239,7 @@
           <div class="option-row">
             <div>
               <strong>Klik Kanan</strong>
-              <small>Izinkan angkat jari manis</small>
+              <small>Izinkan angkat kelingking untuk klik kanan</small>
             </div>
             <button id="swRightClick" class="switch" type="button" role="switch" aria-checked="true" aria-label="Klik Kanan">
               <span class="knob"></span>
@@ -221,9 +248,18 @@
           <div class="option-row">
             <div>
               <strong>Klik Saat Diam</strong>
-              <small>Klik otomatis setelah berhenti</small>
+              <small>Klik kiri otomatis setelah kursor berhenti</small>
             </div>
             <button id="swDwellClick" class="switch" type="button" role="switch" aria-checked="false" aria-label="Klik Saat Diam">
+              <span class="knob"></span>
+            </button>
+          </div>
+          <div class="option-row">
+            <div>
+              <strong>Balik Arah Scroll Video</strong>
+              <small>Ayun naik untuk lanjut ke video berikutnya</small>
+            </div>
+            <button id="swInvertScroll" class="switch" type="button" role="switch" aria-checked="false" aria-label="Balik Arah Scroll Video">
               <span class="knob"></span>
             </button>
           </div>
@@ -240,32 +276,60 @@
           <select id="cameraSelect" aria-label="Pilih Kamera"></select>
         </div>
 
+        <div class="card preview-card">
+          <div class="option-row preview-head">
+            <div>
+              <strong>Pratinjau Kamera</strong>
+              <small>Aktifkan saat memeriksa posisi tangan</small>
+            </div>
+            <button id="swPreview" class="switch" type="button" role="switch" aria-checked="false" aria-label="Pratinjau Kamera">
+              <span class="knob"></span>
+            </button>
+          </div>
+          <div class="preview-stage hidden" id="previewStage">
+            <img id="previewImg" alt="Pratinjau kamera" />
+            <canvas id="previewOverlay" width="320" height="240"></canvas>
+            <div class="preview-empty" id="previewEmpty">Menunggu kamera aktif</div>
+          </div>
+        </div>
+
         <div class="card slider-card">
           <label class="slider-row">
             <span class="slider-head">
               <strong>Sensitivitas Kursor</strong>
-              <span class="slider-val" id="sensVal">1.35×</span>
+              <span class="slider-val" id="sensVal">1.00×</span>
             </span>
-            <input id="sensSlider" type="range" min="0.50" max="3.00" step="0.05" value="1.35" />
+            <input id="sensSlider" type="range" min="0.50" max="2.00" step="0.05" value="1.00" />
           </label>
 
           <label class="slider-row">
             <span class="slider-head">
-              <strong>Batas Angkat Klik</strong>
-              <span class="slider-val" id="trigVal">1.14</span>
+              <strong>Batas Klik Jempol</strong>
+              <span class="slider-val" id="thumbVal">0.44</span>
             </span>
-            <input id="trigSlider" type="range" min="1.04" max="1.30" step="0.01" value="1.14" />
+            <input id="thumbSlider" type="range" min="0.32" max="0.62" step="0.01" value="0.44" />
+          </label>
+
+          <label class="slider-row">
+            <span class="slider-head">
+              <strong>Kecepatan Smart Cruise</strong>
+              <span class="slider-val" id="cruiseVal">1.0×</span>
+            </span>
+            <input id="cruiseSlider" type="range" min="0.3" max="3.0" step="0.1" value="1.0" />
           </label>
         </div>
 
         <div class="card option-card">
           <div>
-            <strong>Indikator Layar</strong>
-            <small>Tampilkan sinyal ringkas saat gestur aktif</small>
+            <strong>Notifikasi Mode</strong>
+            <small>Kapsul ringkas di atas tengah layar</small>
           </div>
-          <button id="swHud" class="switch" type="button" role="switch" aria-checked="true" aria-label="Indikator Layar">
-            <span class="knob"></span>
-          </button>
+          <div class="hud-actions">
+            <button id="btnTestHud" class="btn-soft" type="button">Uji</button>
+            <button id="swHud" class="switch" type="button" role="switch" aria-checked="true" aria-label="Notifikasi Mode">
+              <span class="knob"></span>
+            </button>
+          </div>
         </div>
       </section>
     </main>

@@ -1,7 +1,9 @@
 pub mod camera;
 pub mod config;
+pub mod context;
 pub mod error;
 pub mod gesture;
+pub mod hud;
 pub mod inference;
 pub mod input;
 mod ipc;
@@ -49,6 +51,7 @@ pub fn run() {
     tracing::info!(
         hotkey = %cfg.hotkey,
         profile = ?cfg.profile,
+        auto_profile = cfg.auto_profile,
         "Memulai DoomScroll v0.1.0 (tray-first, kamera mati saat startup)"
     );
 
@@ -79,7 +82,11 @@ pub fn run() {
             ipc::get_app_snapshot,
             ipc::toggle_lock,
             ipc::set_profile,
+            ipc::set_auto_profile,
+            ipc::set_smart_cruise,
             ipc::set_hud_enabled,
+            ipc::test_hud_notification,
+            ipc::set_preview_active,
             ipc::update_gesture_settings,
             ipc::set_camera_index,
             ipc::list_cameras,
@@ -121,8 +128,9 @@ pub fn run() {
         if let RunEvent::ExitRequested { api, .. } = event {
             if !app_handle.state::<AppState>().is_exit_requested() {
                 api.prevent_exit();
+                app_handle.state::<AppState>().set_preview_active(false);
                 tracing::info!(
-                    "Control Center ditutup — WebView2 dihancurkan, DoomScroll tetap berjalan di tray"
+                    "Control Center ditutup — DoomScroll tetap berjalan di latar belakang"
                 );
             }
         }
