@@ -10,4 +10,10 @@ pub enum DoomScrollError {
 
     #[error("Tauri error: {0}")]
     Tauri(#[from] tauri::Error),
+
+    #[error("Inference error: {0}")]
+    Inference(String),
+
+    #[error("Camera error: {0}")]
+    Camera(String),
 }

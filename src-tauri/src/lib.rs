@@ -1,5 +1,7 @@
-mod config;
-mod error;
+pub mod camera;
+pub mod config;
+pub mod error;
+pub mod inference;
 mod ipc;
 mod logging;
 mod state;
@@ -42,6 +44,8 @@ pub fn run() {
             ipc::toggle_lock,
             ipc::set_profile,
             ipc::set_hud_enabled,
+            ipc::list_cameras,
+            ipc::get_inference_status,
         ])
         .setup(move |app| {
             if let Some(guard) = log_guard {

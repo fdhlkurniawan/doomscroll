@@ -1,8 +1,18 @@
+use serde::Serialize;
 use tauri::{AppHandle, Emitter, State};
 
+use crate::camera::{self, CameraDeviceInfo};
 use crate::config::AppProfile;
+use crate::inference::{models_available, resolve_models_dir};
 use crate::state::{AppSnapshot, AppState};
 use crate::tray::refresh_tray_menu;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct InferenceStatus {
+    pub models_dir: String,
+    pub models_ready: bool,
+    pub loaded: bool,
+}
 
 #[tauri::command]
 pub fn get_app_snapshot(state: State<'_, AppState>) -> AppSnapshot {
@@ -42,4 +52,19 @@ pub fn set_hud_enabled(
     let _ = app.emit("app-state-changed", &snap);
     refresh_tray_menu(&app);
     snap
+}
+
+#[tauri::command]
+pub fn list_cameras() -> Vec<CameraDeviceInfo> {
+    camera::list_cameras().unwrap_or_default()
+}
+
+#[tauri::command]
+pub fn get_inference_status() -> InferenceStatus {
+    let dir = resolve_models_dir();
+    InferenceStatus {
+        models_ready: models_available(&dir),
+        models_dir: dir.display().to_string(),
+        loaded: false,
+    }
 }
